@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+
+<title>Canvas Dodge Game</title>
+
+<style>
+
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+}
+
+body{
+
+    overflow:hidden;
+    background:#111;
+    color:white;
+    font-family:Arial,Helvetica,sans-serif;
+
+}
+
+canvas{
+
+    display:block;
+    background:#181818;
+
+}
+
+#ui{
+
+    position:absolute;
+    left:10px;
+    top:10px;
+    z-index:5;
+
+}
+
+#score{
+
+    font-size:24px;
+    margin-bottom:10px;
+
+}
+
+button{
+
+    padding:10px 20px;
+    margin-top:5px;
+    cursor:pointer;
+    font-size:16px;
+
+}
+
+#menu{
+
+    position:absolute;
+
+    left:0;
+    top:0;
+
+    width:100%;
+    height:100%;
+
+    background:rgba(0,0,0,.75);
+
+    display:flex;
+
+    justify-content:center;
+    align-items:center;
+
+    flex-direction:column;
+
+    z-index:10;
+
+}
+
+h1{
+
+    margin-bottom:20px;
+    font-size:50px;
+
+}
+
+#gameMessage{
+
+    margin-top:20px;
+    font-size:24px;
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div id="ui">
+
+<div id="score">
+Score : 0
+</div>
+
+<button id="soundBtn">
+Sound : ON
+</button>
+
+</div>
+
+
+<div id="menu">
+
+<h1>DODGE GAME</h1>
+
+<button id="startBtn">
+START GAME
+</button>
+
+<button id="restartBtn" style="display:none">
+RESTART
+</button>
+
+<div id="gameMessage"></div>
+
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+
+// =============================
+// Canvas
+// =============================
+
+const canvas = document.getElementById("gameCanvas");
+const ctx = canvas.getContext("2d");
+
+// =============================
+// UI
+// =============================
+
+const scoreText = document.getElementById("score");
+
+const menu = document.getElementById("menu");
+
+const startBtn = document.getElementById("startBtn");
+
+const restartBtn = document.getElementById("restartBtn");
+
+const gameMessage = document.getElementById("gameMessage");
+
+const soundBtn = document.getElementById("soundBtn");
+
+// =============================
+// Resize Canvas
+// =============================
+
+function resize(){
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+
+    createStars();
+
+}
+window.addEventListener("load", resize);
+
+window.addEventListener("resize",resize);
+
+// =============================
+// Game Variable
+// =============================
+
+let score = 0;
+let running = false;
+let sound = true;
+let enemyTimer = 0;
+let enemies = [];
+let stars = [];
+let difficulty = 1;
+let enemySpeed = 3;
+let spawnDelay = 25;
+
+const MAX_ENEMIES = 90;
+
+let particles = [];
+let shieldItems=[];
+
+const STAR_COUNT = 150;
+
+// =======================
+// HIGH SCORE
+// =======================
+
+let highScore = Number(localStorage.getItem("highscore")) || 0;
+
+const highScoreText = document.createElement("div");
+
+highScoreText.style.fontSize="20px";
+highScoreText.style.marginTop="8px";
+
+highScoreText.innerHTML="High Score : "+highScore;
+
+document.getElementById("ui").appendChild(highScoreText);
+
+// =============================
+// Player
+// =============================
+
+const player={
+
+    x:0,
+    y:0,
+
+    radius:20,
+
+    speed:8,
+
+    color:"lime",
+
+        shield:false,
+
+};
+
+function resetPlayer(){
+
+    player.x=canvas.width/2;
+    player.y=canvas.height-80;
+
+}
+
+resetPlayer();
+
+// =============================
+// Web Audio API
+// =============================
+
+let audioContext = null;
+
+function playBeep(freq = 440, duration = 0.08){
+
+    if(!sound) return;
+
+    if(audioContext == null){
+
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+
+    }
+
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+
+    osc.connect(gain);
+    gain.connect(audioContext.destination);
+
+    osc.frequency.value = freq;
+    osc.type = "square";
+
+    gain.gain.value = 0.04;
+
+    osc.start();
+
+    osc.stop(audioContext.currentTime + duration);
+
+}
+
+soundBtn.onclick = function(){
+
+    sound = !sound;
+
+    soundBtn.innerText = sound ? "Sound : ON" : "Sound : OFF";
+
+};
+
+// =============================
+// Keyboard Control
+// =============================
+
+const keys = {};
+
+window.addEventListener("keydown",function(e){
+
+    keys[e.key]=true;
+
+});
+
+window.addEventListener("keyup",function(e){
+
+    keys[e.key]=false;
+
+});
+
+// =============================
+// Mobile Touch
+// =============================
+
+canvas.addEventListener("touchmove", function (e) {
+
+    e.preventDefault();
+
+    const touch = e.touches[0];
+    if (!touch) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const targetX = touch.clientX - rect.left;
+
+    player.x += (targetX - player.x) * 0.2;
+
+}, { passive: false });
+
+// =============================
+// Enemy
+// =============================
+
+function spawnEnemy(){
+
+    enemies.push({
+
+        x:Math.random()*canvas.width,
+
+        y:-30,
+
+        radius:15+Math.random()*20,
+
+        speed: enemySpeed + Math.random() * (difficulty * 0.5),
+
+        color:"red"
+
+    });
+
+}
+
+// =============================
+// Update Stars
+// =============================
+
+function updateStars(){
+
+    for(const s of stars){
+
+        s.y += (s.speed * s.layer) + score * 0.005;
+
+        if(s.y > canvas.height){
+
+            s.y = -5;
+
+            s.x = Math.random() * canvas.width;
+
+            s.radius = Math.random() * 2 + 0.5;
+
+            s.speed = Math.random() * 2 + 0.5;
+
+            s.alpha = Math.random();
+
+        }
+
+    }
+
+}
+
+// =============================
+// Draw Stars
+// =============================
+
+function drawStars(){
+
+    for(const s of stars){
+
+        ctx.save();
+
+        ctx.globalAlpha = s.alpha;
+
+        ctx.fillStyle = "white";
+
+        ctx.beginPath();
+
+        ctx.arc(
+            s.x,
+            s.y,
+            s.radius,
+            0,
+            Math.PI * 2
+        );
+
+        ctx.fill();
+
+        ctx.restore();
+
+    }
+
+}
+
+// =============================
+// Create Stars
+// =============================
+
+function createStars(){
+
+    stars = [];
+
+    for(let i = 0; i < STAR_COUNT; i++){
+
+        stars.push({
+
+    		x: Math.random() * canvas.width,
+
+    		y: Math.random() * canvas.height,
+
+    		radius: Math.random() * 2 + 0.5,
+
+    		speed: Math.random() * 2 + 0.5,
+
+    		alpha: Math.random(),
+
+    		layer: Math.random() * 3 + 1
+
+	});
+
+    }
+
+}
+
+function spawnShield(){
+
+    shieldItems.push({
+
+        x:Math.random()*canvas.width,
+
+        y:-30,
+
+        radius:15,
+
+        speed:3,
+
+        angle:0
+
+    });
+
+}
+
+// =============================
+// Create Explosion
+// =============================
+
+function createExplosion(x, y, color = "orange") {
+
+    for (let i = 0; i < 30; i++) {
+
+        particles.push({
+
+            x: x,
+            y: y,
+
+            vx: (Math.random() - 0.5) * 10,
+            vy: (Math.random() - 0.5) * 10,
+
+            radius: 2 + Math.random() * 4,
+
+            alpha: 1,
+
+            color: color
+
+        });
+
+    }
+
+}
+
+// =============================
+// Update Particle
+// =============================
+
+function updateParticles() {
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+
+        const p = particles[i];
+
+        p.x += p.vx;
+        p.y += p.vy;
+
+        p.vx *= 0.98;
+        p.vy *= 0.98;
+
+        p.alpha -= 0.02;
+
+        if (p.alpha <= 0) {
+
+            particles.splice(i, 1);
+
+        }
+
+    }
+
+}
+
+// =============================
+// Draw Particle
+// =============================
+
+function drawParticles() {
+
+    for (const p of particles) {
+
+        ctx.save();
+
+        ctx.globalAlpha = p.alpha;
+
+        ctx.fillStyle = p.color;
+
+        ctx.beginPath();
+
+        ctx.arc(
+
+            p.x,
+
+            p.y,
+
+            p.radius,
+
+            0,
+
+            Math.PI * 2
+
+        );
+
+        ctx.fill();
+
+        ctx.restore();
+
+    }
+
+}
+
+// =============================
+// Update Enemy
+// =============================
+
+function updateEnemies(){
+
+    enemyTimer++;
+	
+
+	if (enemyTimer >= spawnDelay) {
+
+    		if (enemies.length < MAX_ENEMIES) {
+        		spawnEnemy();
+    		}
+
+    	if (enemies.length < MAX_ENEMIES && score >= 300 && Math.random() < 0.35) {
+
+        	spawnEnemy();
+    	}
+
+    	if (enemies.length < MAX_ENEMIES && score >= 600 && Math.random() < 0.50) {
+
+       		spawnEnemy();
+    	}
+
+    	if (enemies.length < MAX_ENEMIES && score >= 1000 && Math.random() < 0.70) {
+
+        	spawnEnemy();
+    	}
+
+    	if (enemies.length < MAX_ENEMIES && score >= 1500 && Math.random() < 0.90) {
+
+        	spawnEnemy();
+    	}
+
+    	if (enemies.length < MAX_ENEMIES && score >= 2000 && Math.random() < 1) {
+
+        	spawnEnemy();
+    	}
+
+	if(score >= 3000){
+
+    		spawnEnemy();
+    		spawnEnemy();
+
+	}
+
+    enemyTimer = 0;
+
+	if(Math.random()<0.01){
+
+    		spawnShield();
+
+	}
+
+
+}
+
+    for(let i = enemies.length - 1; i >= 0; i--){
+
+        const e = enemies[i];
+
+        e.y += e.speed;
+
+        if(e.y > canvas.height + 50){
+
+            createExplosion(e.x, e.y, "yellow");
+
+            enemies.splice(i,1);
+
+            score++;
+
+            scoreText.innerHTML = "Score : " + score;
+
+            playBeep(700,0.05);
+
+        }
+
+    }
+
+}
+
+function updateShield(){
+
+    for(let i=shieldItems.length-1;i>=0;i--){
+
+        const s=shieldItems[i];
+
+        s.y+=s.speed;
+
+        s.angle+=0.15;
+
+        if(s.y>canvas.height+30){
+
+            shieldItems.splice(i,1);
+
+            continue;
+
+        }
+
+        const dx=player.x-s.x;
+
+        const dy=player.y-s.y;
+
+        const d=Math.sqrt(dx*dx+dy*dy);
+
+        if(d<player.radius+s.radius){
+
+            player.shield = true;
+
+		setTimeout(()=>{
+    			player.shield = false;
+		}, 5000);
+
+            playBeep(900,0.15);
+
+            createExplosion(s.x,s.y,"cyan");
+
+            shieldItems.splice(i,1);
+
+        }
+
+    }
+
+}
+
+function drawShieldItems(){
+
+    for(const s of shieldItems){
+
+        ctx.save();
+
+        ctx.translate(s.x,s.y);
+
+        ctx.rotate(s.angle);
+
+        ctx.strokeStyle="cyan";
+
+        ctx.lineWidth=3;
+
+        ctx.beginPath();
+
+        ctx.arc(0,0,s.radius,0,Math.PI*2);
+
+        ctx.stroke();
+
+        ctx.beginPath();
+
+        ctx.moveTo(-8,0);
+
+        ctx.lineTo(8,0);
+
+        ctx.stroke();
+
+        ctx.restore();
+
+    }
+
+}
+
+// =============================
+// Difficulty Update
+// =============================
+
+function updateDifficulty(){
+
+    if(score < 300){
+
+        difficulty = 1 + score * 0.03;
+
+        enemySpeed = 3 + score * 0.05;
+
+        spawnDelay = 25 - Math.floor(score / 15);
+
+    }
+    else{
+
+        // ===== EXTREME MODE =====
+
+        difficulty = 10 + (score - 300) * 0.02;
+
+        enemySpeed = 9 + (score - 300) * 0.03;
+
+        spawnDelay = 6 - Math.floor((score - 300) / 100);
+
+    }
+
+    // จำกัดขั้นต่ำ
+
+    if(spawnDelay < 2){
+
+        spawnDelay = 2;
+
+    }
+
+}
+
+// =============================
+// Draw Enemy
+// =============================
+
+function drawEnemies(){
+
+    for(const e of enemies){
+
+        ctx.fillStyle=e.color;
+
+        ctx.beginPath();
+
+        ctx.arc(
+
+            e.x,
+
+            e.y,
+
+            e.radius,
+
+            0,
+
+            Math.PI*2
+
+        );
+
+        ctx.fill();
+
+    }
+
+}
+
+// =============================
+// Player Update
+// =============================
+
+function updatePlayer(){
+
+    if(keys["ArrowLeft"] || keys["a"]){
+
+        player.x-=player.speed;
+
+    }
+
+    if(keys["ArrowRight"] || keys["d"]){
+
+        player.x+=player.speed;
+
+    }
+
+    // ไม่ให้ออกนอกจอ
+    if(player.x<player.radius){
+
+        player.x=player.radius;
+
+    }
+
+    if(player.x>canvas.width-player.radius){
+
+        player.x=canvas.width-player.radius;
+
+    }
+
+}
+
+// =============================
+// Draw Player
+// =============================
+
+function drawPlayer(){
+
+    ctx.fillStyle=player.color;
+
+    ctx.beginPath();
+
+    ctx.arc(
+
+        player.x,
+
+        player.y,
+
+        player.radius,
+
+        0,
+
+        Math.PI*2
+
+    );
+
+    ctx.fill();
+
+	if(player.shield){
+
+    		ctx.strokeStyle="cyan";
+
+    		ctx.lineWidth=4;
+
+    		ctx.beginPath();
+
+    		ctx.arc(
+
+        		player.x,
+
+        		player.y,
+
+        		player.radius+8,
+
+        		0,
+
+        		Math.PI*2
+
+    		);
+
+    		ctx.stroke();
+
+	}
+
+}
+
+// =============================
+// Collision
+// =============================
+
+function checkCollision(){
+
+    for(const e of enemies){
+
+        const dx = player.x - e.x;
+        const dy = player.y - e.y;
+
+        const distance = Math.sqrt(dx*dx + dy*dy);
+
+        if(distance < player.radius + e.radius){
+
+            createExplosion(player.x, player.y, "red");
+
+                        playBeep(150,0.25);
+
+            if(player.shield){
+
+    		player.shield=false;
+
+    		createExplosion(e.x,e.y,"cyan");
+
+    		const idx = enemies.indexOf(e);
+		if (idx > -1) enemies.splice(idx, 1);
+
+    		playBeep(1000,0.1);
+
+	        }else{
+
+    		gameOver();
+
+	         }
+
+            return;
+
+        }
+
+    }
+
+}
+
+// =============================
+// Background
+// =============================
+
+function drawBackground(){
+
+    ctx.fillStyle="#181818";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+}
+
+// =============================
+// Game Over
+// =============================
+
+function gameOver(){
+
+    running=false;
+
+    if(score>highScore){
+
+        highScore=score;
+
+        localStorage.setItem(
+            "highscore",
+            highScore
+        );
+
+    }
+
+    highScoreText.innerHTML=
+        "High Score : "+highScore;
+
+    menu.style.display="flex";
+
+    gameMessage.innerHTML=
+        "GAME OVER<br><br>"+
+        "Score : "+score+
+        "<br><br>"+
+        "High Score : "+highScore;
+
+    restartBtn.style.display="inline-block";
+
+}
+
+// =============================
+// Start Game
+// =============================
+
+function startGame(){
+
+    score=0;
+
+        difficulty = 1;
+        enemySpeed = 3;
+        spawnDelay = 25;
+    
+    highScoreText.innerHTML= "High Score : "+highScore;
+
+    enemyTimer=0;
+
+    enemies=[];
+
+        particles = [];
+
+    scoreText.innerHTML="Score : 0";
+
+    gameMessage.innerHTML="";
+
+    restartBtn.style.display="none";
+
+    resetPlayer();
+
+    running=true;
+
+    menu.style.display="none";
+
+    requestAnimationFrame(gameLoop);
+
+    player.shield=false;
+
+    shieldItems=[];
+
+}
+
+startBtn.onclick=startGame;
+
+restartBtn.onclick=startGame;
+
+// =============================
+// Main Loop
+// =============================
+
+function gameLoop(){
+
+    if(!running){
+
+        return;
+
+    }
+
+        drawBackground();
+
+        updateStars();
+
+        drawStars();
+
+        updatePlayer();
+
+        updateDifficulty();
+
+    updateEnemies();
+
+        updateShield();
+
+        updateParticles();
+
+    checkCollision();
+
+    drawEnemies();
+
+    drawShieldItems();
+
+        drawParticles();
+
+    drawPlayer();
+
+    requestAnimationFrame(gameLoop);
+
+}
+
+// =============================
+// Prevent Scroll on Mobile
+// =============================
+
+document.body.addEventListener("touchmove",function(e){
+
+    e.preventDefault();
+
+},{
+    passive:false
+});
+
+
+</script>
+
+</body>
+</html>
