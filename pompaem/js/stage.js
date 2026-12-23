@@ -83,7 +83,7 @@ function platformMesh(a, i) {
   const m = k.mesh(shared.toon, shared.ink);
   if (a === 2 && i === 3) m.add(sign('ก๋วยเตี๋ยวเรือ (จมแล้ว)', hw * 1.9, 0.62, '#ffd447', [0, -0.62, 0.63]));
   if (a === 2 && i === 0) m.add(sign('ซอยลึกแค่เข่า(ช้าง)', 1.34, 0.24, '#1d1430', [0.2, -1.5, 0.93]));
-  if (a === 1 && i === 0) m.add(sign('ปาเป้า สาวน้อยตกน้ำ', 3.4, 0.5, '#fff4b0', [0, -0.62, 0.92]));
+  if (a === 1 && i === 0) m.add(sign('ปาเป้า สาวน้อยตกน้ำ', 3.6, 0.55, '#fff4b0', [0, -0.66, 1.03]));
   return m;
 }
 export function sign(text, w, h, color, pos) {

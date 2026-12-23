@@ -123,6 +123,7 @@ export class View {
     let d = Math.max(span / 2 / (tan * asp), (S.phase >= 2 && S.pt < 150 ? 0 : vs) / 2 / tan); d = Math.min(d, port ? 35 : 26);
     if (me >= 0 && S.P[me]?.al && S.phase < 2) { const r = Math.max(0.5, d * tan * asp - 2); cx = Math.max(S.P[me].x - r, Math.min(S.P[me].x + r, cx)); } // ตัวเราต้องไม่หลุดจอ
     if (opt.menu) { cx = Math.sin(this.t * 0.16) * 1.4 + (port ? 0 : -3.2); cy = port ? 0.9 : 3.0; d = port ? 27 : 17; }
+    else if (!port && S.phase < 2) cy = Math.min(cy, d * tan - (me >= 0 && !S.P[me]?.al ? 1.9 : 0.8)); // เห็นผิวน้ำเสมอ โดยเฉพาะตอนเราลอยห่วงยาง
     else if (port) cy -= d * tan * 0.2;             // เว้นล่างจอไว้ให้ปุ่ม
     cx = Math.max(-6, Math.min(6, cx));
     const k = 1 - Math.exp(-(S.phase >= 2 ? 5 : 3.6) * dt); this.cx += (cx - this.cx) * k; this.cy += (cy - this.cy) * k; this.dist += (d - this.dist) * k;
