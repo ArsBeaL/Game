@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ป๋อมแป๋ม: ซัดกันกลางตลาดน้ำ</title>
+<meta name="description" content="เกมสัตว์ตีกันบนเรือโคลงเคลง ใครตกน้ำแพ้ สร้างห้องแข่งกับเพื่อนได้ 2 ถึง 4 คน เล่นฟรีในเบราว์เซอร์">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1f9c8c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta property="og:title" content="ป๋อมแป๋ม: ซัดกันกลางตลาดน้ำ">
+<meta property="og:description" content="ใครตกน้ำแพ้ กดเข้าห้องมาซัดกัน">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%231d1430' stroke-width='10'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23fff' stroke-width='7'/%3E%3Ccircle cx='16' cy='16' r='11' fill='none' stroke='%23e2304a' stroke-width='7' stroke-dasharray='8.64'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/pattaya-thai-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="hud" hidden></div>
+<div id="banner" aria-live="polite"></div>
+<div id="note" role="status"></div>
+<button id="bQuit" class="round" hidden aria-label="ออกจากเกม">ออก</button>
+
+<div id="pad" hidden>
+  <div id="stickZone"><div id="stick"><i></i></div></div>
+  <button id="kTaunt" aria-label="ยั่วเพื่อน">ยั่ว</button>
+  <button id="kAtk">ตี</button>
+  <button id="kJump">โดด</button>
+</div>
+
+<main id="menu" class="scr" hidden>
+  <header><h1>ป๋อมแป๋ม</h1><p>ซัดกันกลางตลาดน้ำ ใครตกน้ำแพ้</p></header>
+  <section class="board">
+    <div id="chars" role="radiogroup" aria-label="เลือกตัวละคร"></div>
+    <p id="trait"></p>
+    <button id="bMake" class="go">สร้างห้อง ชวนเพื่อน</button>
+    <div class="pair"><button id="bJoin" class="alt">เข้าห้องเพื่อน</button><button id="bSolo" class="alt">ซ้อมกับบอท</button></div>
+    <div class="pair low"><button id="bHow" class="txt">วิธีเล่น</button><button id="bSnd" class="txt">เสียง: เปิด</button></div>
+  </section>
+</main>
+
+<div id="solo" class="scr" hidden><section class="board">
+  <h2>ซ้อมกับบอท</h2>
+  <p class="lab" id="l1">จำนวนบอท</p><div class="seg" id="sN" role="radiogroup" aria-labelledby="l1"><button>1</button><button>2</button><button>3</button></div>
+  <p class="lab" id="l2">ฝีมือบอท</p><div class="seg" id="sL" role="radiogroup" aria-labelledby="l2"><button>ขำๆ</button><button>เอาเรื่อง</button><button>โหด</button></div>
+  <button id="bSoloGo" class="go">เริ่มซัด</button><button class="txt back">กลับ</button>
+</section></div>
+
+<div id="join" class="scr" hidden><section class="board">
+  <h2>เข้าห้องเพื่อน</h2>
+  <label for="iName2">ชื่อของคุณ</label><input id="iName2" class="nm" maxlength="12" autocomplete="off">
+  <label for="iCode">เลขห้อง 5 ตัว</label><input id="iCode" inputmode="numeric" pattern="[0-9]*" maxlength="5" autocomplete="off" placeholder="00000">
+  <p id="joinMsg" class="msg" role="alert"></p>
+  <button id="bJoinGo" class="go">เข้าห้อง</button><button class="txt back">กลับ</button>
+</section></div>
+
+<div id="lobby" class="scr" hidden><section class="board">
+  <h2>ห้อง <span id="code"></span></h2>
+  <ul id="slots"></ul>
+  <label for="iName">ชื่อของคุณ</label><input id="iName" class="nm" maxlength="12" autocomplete="off">
+  <div id="chars2" class="mini" role="radiogroup" aria-label="เปลี่ยนตัวละคร"></div>
+  <p id="lobMsg" class="msg" role="status"></p>
+  <button id="bShare" class="alt">ส่งลิงก์ชวนเพื่อน</button>
+  <div class="pair" id="botRow"><button id="bBotM" class="alt">ลดบอท</button><button id="bBotP" class="alt">เพิ่มบอท</button></div>
+  <button id="bStart" class="go">เริ่มซัด</button><button id="bLeave" class="txt">ออกจากห้อง</button>
+</section></div>
+
+<div id="how" class="scr" hidden><section class="board">
+  <h2>วิธีเล่น</h2>
+  <ul class="how">
+    <li><b>ลากซ้ายจอ</b> เพื่อเดิน <b>โดด</b> กดซ้ำกลางอากาศได้อีกครั้ง</li>
+    <li><b>ตี</b> แตะเร็วคือตีเบา กดค้างแล้วปล่อยคือตีหนัก</li>
+    <li><b>ลากลง + ตี</b> กลางอากาศ คือทิ้งก้น เรือจะกระดกดีดคนอีกฝั่ง</li>
+    <li>ยิ่งช้ำ (%) ยิ่งปลิวไกล ตกน้ำครั้งแรกตะกวดจะงับก้นดีดกลับขึ้นมา ครั้งที่สองออก</li>
+    <li>ตกรอบแล้วลอยห่วงยาง ขว้างมะพร้าวป่วนคนที่เหลือได้</li>
+    <li>ชนะ 3 รอบก่อน ได้เป็นแชมป์คลอง</li>
+  </ul>
+  <p class="kb">คอมพิวเตอร์: ลูกศรหรือ WASD เดิน, เว้นวรรคหรือ K โดด, J หรือ X ตี, E ยั่ว</p>
+  <button class="go back">เข้าใจแล้ว</button>
+</section></div>
+
+<div id="end" class="scr" hidden><section class="board">
+  <h2 id="endT"></h2><ol id="rank"></ol>
+  <p id="endMsg" class="msg" role="status"></p>
+  <button id="bAgain" class="go">ซัดอีกตา</button><button id="bEndMenu" class="txt">กลับหน้าแรก</button>
+</section></div>
+
+<div id="load">กำลังต่อเรือ</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
