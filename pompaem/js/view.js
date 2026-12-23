@@ -1,6 +1,6 @@
 // ตัวกำกับภาพ: เอาสถานะจากแกนเกมมาวาด คุมกล้อง และแปลงเหตุการณ์เป็นภาพกับเสียง
 import { THREE, res, inkScale, hazeAt, Kit, shared } from './toon.js';
-import { CAST, ITEM, swingOf, surf, waveAmp, escalation } from './sim.js';
+import { CAST, ITEM, swingOf, surf, wave, waveAmp } from './sim.js';
 import { Fighter, LOOK, itemMesh } from './cast.js';
 import { Stage, ripple } from './stage.js';
 import { FX } from './fx.js';
@@ -86,7 +86,7 @@ export class View {
       const q = this.prev[i], jumpy = !q || Math.hypot(q[0] - p.x, q[1] - p.y) > 2.5;
       let x = jumpy ? p.x : q[0] + (p.x - q[0]) * alpha, y = jumpy ? p.y : q[1] + (p.y - q[1]) * alpha; x += e[0]; y += e[1];
       let slope = 0; if (p.g >= 0 && S.L[p.g]) { const v = S.L[p.g].vis; slope = v ? v.a : 0; if (v) y = v.y + (x - v.x) * Math.tan(v.a) + (y - surf(S.L[p.g], x)) * 0; }
-      if (!p.al) y = -0.05 + Math.sin(this.t * 2.2 + i * 2) * 0.1;
+      if (!p.al) y = 0.2 + wave(x, S.tick / 60, this.amp) + Math.sin(this.t * 2.2 + i * 2) * 0.05; // ลอยตามผิวคลื่น
       if (f.talk > 0) f.talk -= dt;
       const foe = S.P.find((o, j) => j !== i && o.al), win = S.phase >= 2 && S.win === i;
       const frozen = S.stop > 0 && (p.st > 0 || p.s > 0);
@@ -117,13 +117,13 @@ export class View {
     const c = this.cam, asp = this.w / this.h, port = asp < 1, tan = Math.tan(c.fov * Math.PI / 360);
     if (!n) { x0 = -3; x1 = 3; y0 = 0; y1 = 1; }
     let cx = (x0 + x1) / 2, span = Math.max(port ? 7.5 : 12.5, x1 - x0 + (port ? 4.2 : 9)), cy = Math.max(2.5, (Math.min(y0, 1.5) + y1) / 2 + 1.15);
-    const vs = Math.max(6.4, y1 - Math.min(y0, 0.6) + 4.4);
+    const low = me >= 0 && !S.P[me]?.al ? 1.9 : 0.8, vs = Math.max(6.4, y1 + 3.6 + low); // จากใต้ผิวน้ำถึงเหนือหัวคนที่อยู่สูงสุด (เผื่อแถบคะแนน)
     if (S.phase === 2 && S.win >= 0 && S.pt < 150) { const p = S.P[S.win]; cx = p.x; cy = p.y + 1.35; span = port ? 5 : 8; }
     if (S.phase === 3 && S.win >= 0) { const p = S.P[S.win]; cx = p.x; cy = Math.max(1.6, p.y + 1.1); span = port ? 5.5 : 9; }
     let d = Math.max(span / 2 / (tan * asp), (S.phase >= 2 && S.pt < 150 ? 0 : vs) / 2 / tan); d = Math.min(d, port ? 35 : 26);
     if (me >= 0 && S.P[me]?.al && S.phase < 2) { const r = Math.max(0.5, d * tan * asp - 2); cx = Math.max(S.P[me].x - r, Math.min(S.P[me].x + r, cx)); } // ตัวเราต้องไม่หลุดจอ
     if (opt.menu) { cx = Math.sin(this.t * 0.16) * 1.4 + (port ? 0 : -3.2); cy = port ? 0.9 : 3.0; d = port ? 27 : 17; }
-    else if (!port && S.phase < 2) cy = Math.min(cy, d * tan - (me >= 0 && !S.P[me]?.al ? 1.9 : 0.8)); // เห็นผิวน้ำเสมอ โดยเฉพาะตอนเราลอยห่วงยาง
+    else if (!port && S.phase < 2) cy = Math.min(cy, d * tan - low); // เห็นผิวน้ำเสมอ โดยเฉพาะตอนเราลอยห่วงยาง
     else if (port) cy -= d * tan * 0.2;             // เว้นล่างจอไว้ให้ปุ่ม
     cx = Math.max(-6, Math.min(6, cx));
     const k = 1 - Math.exp(-(S.phase >= 2 ? 5 : 3.6) * dt); this.cx += (cx - this.cx) * k; this.cy += (cy - this.cy) * k; this.dist += (d - this.dist) * k;
