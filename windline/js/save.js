@@ -1,0 +1,23 @@
+// Progress. Kept in the viewer's own private database row when signed in, mirrored in this browser.
+import { RIFLES, SCOPES, GEAR, CAMOS, MEDALS } from './data.js';
+const KEY = 'windline.save.1', FRESH = () => ({ v: 1, rev: 0, credits: 300, xp: 0, stage: 1, best: 0, name: '', mode: 'easy', cam: 1, own: { rifles: ['shrike'], scopes: ['s8'], gear: [], camos: ['none'] }, sel: { rifle: 'shrike', scope: 's8', gear: [], camo: {} }, stats: { kills: 0, heads: 0, longest: 0, wallbang: 0, windy: 0, wins: 0 }, medals: [], opt: { q: 'auto', sens: 1, zsens: 1, vol: .8, music: true, invert: false, lefty: false, rot: false } });
+const merge = (a, b) => { for (const k in b) if (b[k] && typeof b[k] === 'object' && !Array.isArray(b[k]) && a[k]) merge(a[k], b[k]); else a[k] = b[k]; return a; };
+export class Save {
+  constructor() { this.d = FRESH(); this.isNew = true; this.subs = []; this.newMedals = []; try { const t = localStorage.getItem(KEY); if (t) { merge(this.d, JSON.parse(t)); this.isNew = false; } } catch { } }
+  async cloud() { // optional: same progress on every device
+    const C = window.claude; if (!C?.use) return; try { const [db, user] = await Promise.all([C.use('db'), C.use('user')]); if (!db || !user) return; this.db = db; this.user = user; const id = await user.id(); if (!id) return; this.uid = id; this.doc = db.doc(`data/users/${id}/save`); const s = await this.doc.get(); if (s.exists) { const c = JSON.parse(JSON.stringify(s.data())); if ((c.rev || 0) > (this.d.rev || 0)) { const opt = this.d.opt; this.d = merge(FRESH(), c); this.d.opt = { ...this.d.opt, ...opt }; this.isNew = false; this.local(); this.subs.forEach(f => f()); } else if ((c.rev || 0) < this.d.rev) this.push(); } else if (!s.metadata?.fromCache && this.d.rev > 0) this.push(); } catch { }
+  }
+  local() { try { localStorage.setItem(KEY, JSON.stringify(this.d)); } catch { } }
+  write() { this.d.rev = (this.d.rev || 0) + 1; this.isNew = false; this.local(); clearTimeout(this.t); this.t = setTimeout(() => this.push(), 1500); }
+  async push() { if (!this.doc || this.busy) { this.again = this.busy; return; } this.busy = true; try { await this.doc.set(JSON.parse(JSON.stringify(this.d))); const S = this.d.stats; if (this.uid && S.kills > 0) await this.db.doc(`scores/${this.uid}`).set({ stage: this.d.stage, longest: Math.round(S.longest), kills: S.kills, name: (this.d.name || '').slice(0, 16) }).catch(() => { }); } catch { } this.busy = false; if (this.again) { this.again = false; this.push(); } }
+  async board() { if (!this.db) return null; try { const s = await this.db.collection('scores').orderBy('longest', 'desc').limit(20).get(); return s.docs.map(d => ({ id: d.id, me: d.id === this.uid, ...d.data() })); } catch { return null; } }
+  loadout() { const s = this.d.sel; return { rifle: s.rifle, scope: s.scope, camo: s.camo[s.rifle] || 'none', gear: new Set(s.gear) }; }
+  bump(o) { const S = this.d.stats; for (const k in o) if (k === 'longest') S.longest = Math.max(S.longest, Math.round(o[k])); else S[k] = (S[k] || 0) + o[k]; this.medals(); }
+  medals() { const S = { ...this.d.stats, stage: this.d.best }; for (const m of MEDALS) if (!this.d.medals.includes(m.id) && (S[m.key] || 0) >= m.n) { this.d.medals.push(m.id); this.d.credits += 250; this.newMedals.push(m); } }
+  list(k) { return { rifles: RIFLES, scopes: SCOPES, gear: GEAR, camos: CAMOS }[k]; }
+  owned(k, id) { return this.d.own[k].includes(id); }
+  buy(k, id) { const it = this.list(k).find(x => x.id === id); if (this.owned(k, id) || this.d.credits < it.price) return false; this.d.credits -= it.price; this.d.own[k].push(id); this.equip(k, id, true); this.write(); return true; }
+  equip(k, id, on) { const s = this.d.sel; if (k === 'rifles') s.rifle = id; else if (k === 'scopes') s.scope = id; else if (k === 'camos') s.camo[s.rifle] = id; else { const i = s.gear.indexOf(id); if (i >= 0 && !on) s.gear.splice(i, 1); else if (i < 0) { if (id === 'supp') s.gear = s.gear.filter(g => g !== 'brake'); if (id === 'brake') s.gear = s.gear.filter(g => g !== 'supp'); s.gear.push(id); } } this.write(); }
+  reward(e) { const d = this.d; d.credits += e.total; d.xp += e.total; if (e.kind === 'mission' && e.win && e.st.n === d.stage) { d.best = Math.max(d.best, d.stage); d.stage++; } if (e.kind === 'team' && e.win) d.stats.wins++; let drop = null; if (e.win && e.kind === 'mission' && Math.random() < .10) { const L = CAMOS.filter(c => !this.owned('camos', c.id) && c.r < 3); if (L.length) { drop = L[Math.floor(Math.random() * L.length)]; d.own.camos.push(drop.id); } } this.medals(); this.write(); return drop; }
+  get level() { return 1 + Math.floor(Math.sqrt(this.d.xp / 180)); }
+}
